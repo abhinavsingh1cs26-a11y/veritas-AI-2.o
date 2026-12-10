@@ -1,0 +1,8 @@
+{
+  "name": "Veritas AI",
+  "description": "6-Stage Multimodal Forensic & Fact-Checking Workbench for Deepfake Detection, OCR/ASR Extraction, Search Grounding, and Semantic NLI Verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
