@@ -205,6 +205,29 @@ function getErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err ?? "");
 }
 
+function safeParseModelJson(rawText: string): Record<string, unknown> {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as Record<string, unknown>;
+      } catch {
+        // Fall through to structured error
+      }
+    }
+    throw new Error("Verification engine returned malformed JSON. Please retry the request.");
+  }
+}
+
 const FORENSIC_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -515,7 +538,7 @@ async function startServer() {
         return;
       }
 
-      const parsed = JSON.parse(rawJsonText) as Record<string, unknown>;
+      const parsed = safeParseModelJson(rawJsonText);
 
       const groundingChunks =
         response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
@@ -602,6 +625,28 @@ async function startServer() {
       res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
     }
   });
+
+  app.use(
+    (
+      err: unknown,
+      _req: Request,
+      res: Response,
+      next: express.NextFunction
+    ) => {
+      if (err && typeof err === "object" && "type" in err) {
+        const errType = (err as { type?: string }).type;
+        if (errType === "entity.parse.failed") {
+          res.status(400).json({ error: "Invalid JSON request body." });
+          return;
+        }
+        if (errType === "entity.too.large") {
+          res.status(413).json({ error: "Uploaded payload exceeds the maximum allowed size." });
+          return;
+        }
+      }
+      next(err);
+    }
+  );
 
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");

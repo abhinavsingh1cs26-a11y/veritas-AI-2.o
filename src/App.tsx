@@ -206,12 +206,25 @@ export default function App() {
         body: JSON.stringify(payload),
       });
 
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Verification pipeline encountered an error.");
+      const rawText = await response.text();
+      let data: Record<string, unknown> = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+      } catch {
+        throw new Error(
+          `Server returned a non-JSON response (HTTP ${response.status}). Please try again.`
+        );
       }
 
-      const analysisResult = data as ForensicAnalysisResult;
+      if (!response.ok) {
+        throw new Error(
+          typeof data.error === "string"
+            ? data.error
+            : `Verification pipeline encountered an error (HTTP ${response.status}).`
+        );
+      }
+
+      const analysisResult = data as unknown as ForensicAnalysisResult;
       setResult(analysisResult);
 
       const caseTitle =
